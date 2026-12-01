@@ -101,11 +101,21 @@ static void send_resync(ll_session_t *s)
 
 static void send_next(ll_session_t *s)
 {
-    if (s->in_flight || !reached(now(s), s->retry_at_ms)) return;
+    if (s->in_flight) return;
+    if (s->retry_pending) {
+        if (!reached(now(s), s->retry_at_ms)) return;
+        s->retry_pending = false;
+    }
     ll_batch_t *b = ll_outbox_peek(&s->outbox);
     if (b == NULL) return;
     if (s->outbox.overflowed) { send_resync(s); return; }
     send_delta(s, b->items, b->count, b->created_ms, b->seq, b->baseline, false);
+}
+
+static void schedule_retry(ll_session_t *s, uint8_t attempts)
+{
+    s->retry_at_ms = now(s) + ll_backoff_ms(attempts);
+    s->retry_pending = true;
 }
 
 static void check_ack_timeout(ll_session_t *s)
@@ -120,7 +130,7 @@ static void check_ack_timeout(ll_session_t *s)
         if (b && b->attempts < UINT8_MAX) b->attempts++;
         attempts = b ? b->attempts : 1;
     }
-    s->retry_at_ms = now(s) + ll_backoff_ms(attempts);
+    schedule_retry(s, attempts);
     logf_(s, "LunaLink: no ack for sequence %lld, retrying", (long long)s->in_flight_seq);
 }
 
@@ -133,7 +143,7 @@ static void on_delta_ack(ll_session_t *s, const ll_delta_ack_t *ack)
             s->outbox.overflowed = false;
             s->resync_attempts = 0;
         } else {
-            s->retry_at_ms = now(s) + ll_backoff_ms(++s->resync_attempts);
+            schedule_retry(s, ++s->resync_attempts);
         }
         return;
     }
@@ -144,7 +154,7 @@ static void on_delta_ack(ll_session_t *s, const ll_delta_ack_t *ack)
     case LL_ACT_RETRY: {
         s->in_flight = false;
         ll_batch_t *b = ll_outbox_peek(&s->outbox);
-        s->retry_at_ms = now(s) + ll_backoff_ms(b ? b->attempts : 1);
+        schedule_retry(s, b ? b->attempts : 1);
         logf_(s, "LunaLink: master rejected sequence %lld (expects %lld), retrying", (long long)ack->seq,
               (long long)ack->expected);
         break;
@@ -182,13 +192,20 @@ static void on_write(ll_session_t *s, const uint8_t *p, size_t n)
         if (!has_id || !s->cmds.find(s->cmds.ctx, cmd.command_id, &status)) status = LL_WRITE_UNKNOWN;
     } else if (has_id && s->cmds.find(s->cmds.ctx, cmd.command_id, &status)) {
         /* already handled: report the stored result, never execute twice */
+    } else if (cmd.expires_ms != 0 && wall(s) < LL_MIN_VALID_UNIX_MS) {
+        status = LL_WRITE_FAILED; /* expiry cannot be judged yet; not recorded, so a later retry can run */
+        logf_(s, "LunaLink: write refused, clock not set yet");
     } else if (cmd.expires_ms != 0 && cmd.expires_ms <= wall(s)) {
         status = LL_WRITE_EXPIRED;
         if (has_id) s->cmds.put(s->cmds.ctx, cmd.command_id, status);
     } else {
-        if (has_id) s->cmds.put(s->cmds.ctx, cmd.command_id, LL_WRITE_UNKNOWN);
-        status = s->cb.write(s->cb.ctx, &cmd);
-        if (has_id) s->cmds.put(s->cmds.ctx, cmd.command_id, status);
+        if (has_id && !s->cmds.put(s->cmds.ctx, cmd.command_id, LL_WRITE_UNKNOWN)) {
+            status = LL_WRITE_FAILED; /* without a record a retry could run it twice (PROTOCOL.md 9.2) */
+            logf_(s, "LunaLink: write refused, command store unavailable");
+        } else {
+            status = s->cb.write(s->cb.ctx, &cmd);
+            if (has_id) s->cmds.put(s->cmds.ctx, cmd.command_id, status);
+        }
     }
 
     size_t len = ll_msg_write_ack(s->payload, sizeof s->payload, cmd.seq_ref, status,
@@ -217,7 +234,8 @@ static void on_hello_ack(ll_session_t *s, const uint8_t *p, size_t n)
     s->connected_at_ms = wall(s);
     if (s->was_established) s->reconnects++;
     s->was_established = true;
-    s->retry_at_ms = now(s);
+    s->retry_pending = false;
+    s->last_rx_ms = now(s);
     logf_(s, "LunaLink: registered with master");
 }
 
@@ -267,6 +285,7 @@ static void process_rx(ll_session_t *s)
         if (!ll_frame_crc_ok(s->rx, total)) {
             logf_(s, "LunaLink: CRC mismatch, frame skipped");
         } else {
+            s->last_rx_ms = now(s);
             dispatch(s, &h, s->rx + LL_HEADER_SIZE);
             if (s->state == LL_ST_BACKOFF) return; /* the handler dropped the connection */
         }
@@ -314,15 +333,21 @@ void ll_session_init(ll_session_t *s, const ll_config_t *cfg, ll_transport_t t, 
     s->cmds = cmds;
     s->cb = cb;
     snprintf(s->cap_max_payload, sizeof s->cap_max_payload, "max-payload=%u", (unsigned)s->cfg.max_payload);
-    s->seq_ok = ll_seq_init(&s->seq, seq, LL_SEQ_RESERVE);
-    s->need_baseline = s->seq.needs_baseline;
-    if (!s->seq_ok) logf_(s, "LunaLink: sequence store unavailable; publishing disabled");
+    s->seq_store = seq;
     s->state = LL_ST_DISCONNECTED;
 }
 
 bool ll_session_publish(ll_session_t *s, const ll_tag_value_t *items, size_t n)
 {
-    if (!s->seq_ok || n == 0 || n > LL_MAX_BATCH_ITEMS || wall(s) < LL_MIN_VALID_UNIX_MS) return false;
+    if (n == 0 || n > LL_MAX_BATCH_ITEMS || wall(s) < LL_MIN_VALID_UNIX_MS) return false;
+    if (!s->seq_ready) {
+        /* Deferred until the clock is valid: a fresh store is seeded from it (PROTOCOL.md 8.6). */
+        s->seq_ready = true;
+        s->seq_ok = ll_seq_init(&s->seq, s->seq_store, LL_SEQ_RESERVE, (uint64_t)wall(s));
+        s->need_baseline = s->seq.needs_baseline;
+        if (!s->seq_ok) logf_(s, "LunaLink: sequence store unavailable; publishing disabled");
+    }
+    if (!s->seq_ok) return false;
     ll_batch_t b;
     memset(&b, 0, sizeof b);
     if (!ll_seq_next(&s->seq, &b.seq)) return false;
@@ -360,6 +385,9 @@ void ll_session_poll(ll_session_t *s, uint32_t max_wait_ms)
         if (s->state == LL_ST_ESTABLISHED) send_next(s);
         if (s->state == LL_ST_ESTABLISHED) receive(s, max_wait_ms);
         if (s->state == LL_ST_ESTABLISHED) send_next(s);
+        /* The master answers every Heartbeat, so silence for three intervals means a half-open link. */
+        if (s->state == LL_ST_ESTABLISHED && reached(now(s), s->last_rx_ms + 3 * s->heartbeat_ms))
+            drop(s, "no traffic from master for three heartbeat intervals");
         break;
     }
 }

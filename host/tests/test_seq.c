@@ -29,7 +29,7 @@ void tearDown(void) {}
 void test_fresh_store_starts_at_1_and_persists_reserve(void) {
     mem_store_t m = {0};
     ll_seq_t s;
-    TEST_ASSERT_TRUE(ll_seq_init(&s, store_of(&m), 1000));
+    TEST_ASSERT_TRUE(ll_seq_init(&s, store_of(&m), 1000, 0));
     TEST_ASSERT_FALSE(s.needs_baseline);
     TEST_ASSERT_EQUAL_UINT64(1001, m.hwm);
     int64_t seq;
@@ -40,7 +40,7 @@ void test_fresh_store_starts_at_1_and_persists_reserve(void) {
 void test_reboot_jumps_to_hwm_and_needs_baseline(void) {
     mem_store_t m = {.has = true, .hwm = 1001};
     ll_seq_t s;
-    TEST_ASSERT_TRUE(ll_seq_init(&s, store_of(&m), 1000));
+    TEST_ASSERT_TRUE(ll_seq_init(&s, store_of(&m), 1000, 0));
     TEST_ASSERT_TRUE(s.needs_baseline);
     TEST_ASSERT_EQUAL_UINT64(2001, m.hwm);
     int64_t seq;
@@ -51,7 +51,7 @@ void test_reboot_jumps_to_hwm_and_needs_baseline(void) {
 void test_persists_again_when_reaching_hwm(void) {
     mem_store_t m = {0};
     ll_seq_t s;
-    TEST_ASSERT_TRUE(ll_seq_init(&s, store_of(&m), 3));
+    TEST_ASSERT_TRUE(ll_seq_init(&s, store_of(&m), 3, 0));
     int64_t seq;
     for (int64_t expect = 1; expect <= 3; expect++) {
         TEST_ASSERT_TRUE(ll_seq_next(&s, &seq));
@@ -69,7 +69,7 @@ void test_never_reuses_across_reboots(void) {
     srand(7);
     for (int boot = 0; boot < 5; boot++) {
         ll_seq_t s;
-        TEST_ASSERT_TRUE(ll_seq_init(&s, store_of(&m), 10));
+        TEST_ASSERT_TRUE(ll_seq_init(&s, store_of(&m), 10, 0));
         int uses = rand() % 35;
         for (int i = 0; i < uses; i++) {
             int64_t seq;
@@ -83,7 +83,7 @@ void test_never_reuses_across_reboots(void) {
 void test_next_fails_when_store_save_fails(void) {
     mem_store_t m = {0};
     ll_seq_t s;
-    TEST_ASSERT_TRUE(ll_seq_init(&s, store_of(&m), 1));
+    TEST_ASSERT_TRUE(ll_seq_init(&s, store_of(&m), 1, 0));
     int64_t seq;
     TEST_ASSERT_TRUE(ll_seq_next(&s, &seq)); /* 1, mark was 2 */
     m.fail_save = true;
@@ -93,11 +93,32 @@ void test_next_fails_when_store_save_fails(void) {
 void test_init_fails_when_store_save_fails(void) {
     mem_store_t m = {.fail_save = true};
     ll_seq_t s;
-    TEST_ASSERT_FALSE(ll_seq_init(&s, store_of(&m), 1000));
+    TEST_ASSERT_FALSE(ll_seq_init(&s, store_of(&m), 1000, 0));
+}
+
+void test_fresh_store_starts_at_floor(void) {
+    mem_store_t m = {0};
+    ll_seq_t s;
+    TEST_ASSERT_TRUE(ll_seq_init(&s, store_of(&m), 1000, 1767225600000ULL));
+    int64_t v;
+    TEST_ASSERT_TRUE(ll_seq_next(&s, &v));
+    TEST_ASSERT_EQUAL_INT64(1767225600000LL, v);
+    TEST_ASSERT_FALSE(s.needs_baseline);
+}
+
+void test_stored_mark_wins_over_floor(void) {
+    mem_store_t m = {.has = true, .hwm = 1001};
+    ll_seq_t s;
+    TEST_ASSERT_TRUE(ll_seq_init(&s, store_of(&m), 1000, 1767225600000ULL));
+    int64_t v;
+    TEST_ASSERT_TRUE(ll_seq_next(&s, &v));
+    TEST_ASSERT_EQUAL_INT64(1001, v);
 }
 
 int main(void) {
     UNITY_BEGIN();
+    RUN_TEST(test_fresh_store_starts_at_floor);
+    RUN_TEST(test_stored_mark_wins_over_floor);
     RUN_TEST(test_fresh_store_starts_at_1_and_persists_reserve);
     RUN_TEST(test_reboot_jumps_to_hwm_and_needs_baseline);
     RUN_TEST(test_persists_again_when_reaching_hwm);

@@ -27,6 +27,11 @@ static cmd_entry_t cmd_mem[16];
 
 static ll_session_t session;
 static uint32_t master_seq;
+static bool cmd_put_fails;
+
+/* A fresh node seeds NodeSequence from the wall clock (ms), so batch n of a fresh test node is S(n). */
+#define BASE 1767225600000LL
+#define S(n) (BASE + (n) - 1)
 
 static int f_connect(void *c, const char *h, uint16_t p) {
     (void)c; (void)h; (void)p;
@@ -69,6 +74,7 @@ static bool cmd_find(void *c, const char *id, uint8_t *st) {
     return false;
 }
 static bool cmd_put(void *c, const char *id, uint8_t st) {
+    if (cmd_put_fails) return false;
     (void)c;
     for (int i = 0; i < 16; i++)
         if (cmd_mem[i].used && strcmp(cmd_mem[i].id, id) == 0) { cmd_mem[i].status = st; return true; }
@@ -121,6 +127,7 @@ void setUp(void) {
     writes = 0;
     write_result = LL_WRITE_SUCCEEDED;
     master_seq = 0;
+    cmd_put_fails = false;
 }
 void tearDown(void) {}
 
@@ -373,7 +380,7 @@ void test_fresh_node_first_batch_is_not_baseline(void) {
     TEST_ASSERT_TRUE(ll_session_publish(&session, &t, 1));
     poll_n(1);
     delta_info_t d = parse_delta(nth(LL_MSG_TAG_DELTA, 0));
-    TEST_ASSERT_EQUAL_INT64(1, d.seq);
+    TEST_ASSERT_EQUAL_INT64(S(1), d.seq);
     TEST_ASSERT_FALSE(d.baseline);
     TEST_ASSERT_EQUAL_size_t(1, d.items);
 }
@@ -385,10 +392,10 @@ void test_stop_and_wait(void) {
     ll_session_publish(&session, &t, 1);
     poll_n(3);
     TEST_ASSERT_EQUAL_INT(1, count_type(LL_MSG_TAG_DELTA));
-    master_delta_ack(1, true, 2, false, 0);
+    master_delta_ack(S(1), true, S(2), false, 0);
     poll_n(2);
     TEST_ASSERT_EQUAL_INT(2, count_type(LL_MSG_TAG_DELTA));
-    TEST_ASSERT_EQUAL_INT64(2, parse_delta(nth(LL_MSG_TAG_DELTA, 1)).seq);
+    TEST_ASSERT_EQUAL_INT64(S(2), parse_delta(nth(LL_MSG_TAG_DELTA, 1)).seq);
 }
 
 void test_ack_timeout_resends_same_sequence(void) {
@@ -402,7 +409,7 @@ void test_ack_timeout_resends_same_sequence(void) {
     TEST_ASSERT_EQUAL_INT(1, count_type(LL_MSG_TAG_DELTA));
     mono += 1; poll_n(1);
     TEST_ASSERT_EQUAL_INT(2, count_type(LL_MSG_TAG_DELTA));
-    TEST_ASSERT_EQUAL_INT64(1, parse_delta(nth(LL_MSG_TAG_DELTA, 1)).seq);
+    TEST_ASSERT_EQUAL_INT64(S(1), parse_delta(nth(LL_MSG_TAG_DELTA, 1)).seq);
 }
 
 void test_gap_triggers_resync_baseline(void) {
@@ -410,16 +417,16 @@ void test_gap_triggers_resync_baseline(void) {
     ll_tag_value_t t = one_item(1);
     for (int i = 0; i < 3; i++) ll_session_publish(&session, &t, 1);
     poll_n(1);
-    master_delta_ack(1, true, 2, false, 0);
+    master_delta_ack(S(1), true, S(2), false, 0);
     poll_n(2);                             /* seq 2 sent */
-    master_delta_ack(2, false, 1, false, 0); /* master lost seq 1 */
+    master_delta_ack(S(2), false, S(1), false, 0); /* master lost seq 1 */
     poll_n(2);
     TEST_ASSERT_EQUAL_INT(3, count_type(LL_MSG_TAG_DELTA));
     delta_info_t d = parse_delta(nth(LL_MSG_TAG_DELTA, 2));
-    TEST_ASSERT_EQUAL_INT64(3, d.seq);
+    TEST_ASSERT_EQUAL_INT64(S(3), d.seq);
     TEST_ASSERT_TRUE(d.baseline);
     TEST_ASSERT_EQUAL_size_t(3, d.items);
-    master_delta_ack(3, true, 4, false, 0);
+    master_delta_ack(S(3), true, S(4), false, 0);
     poll_n(3);
     TEST_ASSERT_EQUAL_INT(3, count_type(LL_MSG_TAG_DELTA)); /* nothing left */
     TEST_ASSERT_EQUAL_UINT16(0, session.outbox.count);
@@ -433,7 +440,7 @@ void test_overflow_sends_baseline(void) {
     master_hello_ack(true, true, 5, NULL);
     poll_n(2);
     delta_info_t d = parse_delta(nth(LL_MSG_TAG_DELTA, 0));
-    TEST_ASSERT_EQUAL_INT64(LL_OUTBOX_CAPACITY + 1, d.seq);
+    TEST_ASSERT_EQUAL_INT64(S(LL_OUTBOX_CAPACITY + 1), d.seq);
     TEST_ASSERT_TRUE(d.baseline);
     master_delta_ack(d.seq, true, d.seq + 1, false, 0);
     poll_n(2);
@@ -455,7 +462,7 @@ void test_compressed_frame_dropped(void) {
     ll_tag_value_t t = one_item(1);
     ll_session_publish(&session, &t, 1);
     poll_n(1);
-    master_delta_ack(1, true, 2, false, LL_FLAG_COMPRESSED);
+    master_delta_ack(S(1), true, S(2), false, LL_FLAG_COMPRESSED);
     poll_n(1);
     TEST_ASSERT_EQUAL(LL_ST_ESTABLISHED, ll_session_state(&session));
     TEST_ASSERT_EQUAL_UINT16(1, session.outbox.count);
@@ -467,7 +474,7 @@ void test_crc_mismatch_skipped(void) {
     ll_tag_value_t t = one_item(1);
     ll_session_publish(&session, &t, 1);
     poll_n(1);
-    master_delta_ack(1, true, 2, false, 0);
+    master_delta_ack(S(1), true, S(2), false, 0);
     net.in[net.in_len - 1] ^= 0xFF;          /* corrupt the CRC */
     master_ping(LL_FLAG_REQUIRES_ACK);
     poll_n(1);
@@ -614,7 +621,87 @@ void test_reconnect_keeps_outbox(void) {
     master_hello_ack(true, true, 5, NULL);
     poll_n(2);
     TEST_ASSERT_EQUAL_INT(2, count_type(LL_MSG_TAG_DELTA));
-    TEST_ASSERT_EQUAL_INT64(1, parse_delta(nth(LL_MSG_TAG_DELTA, 1)).seq);
+    TEST_ASSERT_EQUAL_INT64(S(1), parse_delta(nth(LL_MSG_TAG_DELTA, 1)).seq);
+}
+
+/* Final review 1: delivery must not depend on how long ago the last retry was scheduled. */
+void test_delivery_continues_after_mono_passes_2_31(void) {
+    establish();
+    ll_tag_value_t t = one_item(1);
+    ll_session_publish(&session, &t, 1);
+    poll_n(1);
+    master_delta_ack(S(1), true, S(2), false, 0);
+    poll_n(2);
+    mono += 0x80000001u;                   /* 24.8 days of healthy uptime */
+    ll_session_publish(&session, &t, 1);
+    master_ping(0);
+    poll_n(1);
+    TEST_ASSERT_EQUAL_INT(2, count_type(LL_MSG_TAG_DELTA));
+}
+
+/* Final review 2: a half-open link is detected by silence, not only by a socket error. */
+void test_silent_master_drops_link(void) {
+    establish();                           /* heartbeat 5 s */
+    mono += 14999; poll_n(1);
+    TEST_ASSERT_EQUAL(LL_ST_ESTABLISHED, ll_session_state(&session));
+    mono += 1; poll_n(1);
+    TEST_ASSERT_EQUAL(LL_ST_BACKOFF, ll_session_state(&session));
+    TEST_ASSERT_NOT_NULL(strstr(last_log, "no traffic"));
+}
+
+void test_master_traffic_keeps_link_alive(void) {
+    establish();
+    for (int i = 0; i < 3; i++) {
+        mono += 10000;
+        master_ping(0);
+        poll_n(1);
+        TEST_ASSERT_EQUAL(LL_ST_ESTABLISHED, ll_session_state(&session));
+    }
+}
+
+/* Final review 4: a wiped store must not restart at 1 below what the master already has. */
+void test_fresh_store_seeds_sequence_from_clock(void) {
+    establish();
+    ll_tag_value_t t = one_item(1);
+    TEST_ASSERT_TRUE(ll_session_publish(&session, &t, 1));
+    poll_n(1);
+    TEST_ASSERT_EQUAL_INT64(unix_now, parse_delta(nth(LL_MSG_TAG_DELTA, 0)).seq);
+    TEST_ASSERT_EQUAL_UINT64((uint64_t)unix_now + LL_SEQ_RESERVE, seq_mem.hwm);
+}
+
+void test_sequence_not_seeded_before_clock_valid(void) {
+    unix_now = 5000;
+    init_session();
+    TEST_ASSERT_FALSE(seq_mem.has);        /* nothing persisted from a 1970 clock */
+}
+
+/* Final review 5: expiry cannot be judged without a valid clock, so the write does not run. */
+void test_write_with_expiry_not_executed_before_clock_valid(void) {
+    unix_now = 5000;
+    establish();
+    master_write(1, 3, 30.0, "cmd-9", 1767225630000LL, false);
+    poll_n(1);
+    TEST_ASSERT_EQUAL_INT(0, writes);
+    TEST_ASSERT_EQUAL_UINT8(LL_WRITE_FAILED, parse_write_ack(nth(LL_MSG_TAG_WRITE_ACK, 0)).status);
+    TEST_ASSERT_FALSE(cmd_mem[0].used);   /* not recorded, so a retry after SNTP can run */
+}
+
+void test_write_without_expiry_runs_before_clock_valid(void) {
+    unix_now = 5000;
+    establish();
+    master_write(1, 3, 30.0, "cmd-10", 0, false);
+    poll_n(1);
+    TEST_ASSERT_EQUAL_INT(1, writes);
+}
+
+/* Final review 7: no idempotency record means no execution. */
+void test_write_not_executed_when_command_store_fails(void) {
+    establish();
+    cmd_put_fails = true;
+    master_write(1, 3, 30.0, "cmd-11", unix_now + 30000, false);
+    poll_n(1);
+    TEST_ASSERT_EQUAL_INT(0, writes);
+    TEST_ASSERT_EQUAL_UINT8(LL_WRITE_FAILED, parse_write_ack(nth(LL_MSG_TAG_WRITE_ACK, 0)).status);
 }
 
 int main(void) {
@@ -647,5 +734,13 @@ int main(void) {
     RUN_TEST(test_publish_refused_before_clock_valid);
     RUN_TEST(test_publish_rejects_too_many_items);
     RUN_TEST(test_reconnect_keeps_outbox);
+    RUN_TEST(test_delivery_continues_after_mono_passes_2_31);
+    RUN_TEST(test_silent_master_drops_link);
+    RUN_TEST(test_master_traffic_keeps_link_alive);
+    RUN_TEST(test_fresh_store_seeds_sequence_from_clock);
+    RUN_TEST(test_sequence_not_seeded_before_clock_valid);
+    RUN_TEST(test_write_with_expiry_not_executed_before_clock_valid);
+    RUN_TEST(test_write_without_expiry_runs_before_clock_valid);
+    RUN_TEST(test_write_not_executed_when_command_store_fails);
     return UNITY_END();
 }

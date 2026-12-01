@@ -47,7 +47,9 @@ typedef struct ll_session {
     ll_clock_t clock;
     ll_cmd_store_t cmds;
     ll_callbacks_t cb;
+    ll_seq_store_t seq_store;
     ll_seq_t seq;
+    bool seq_ready;              /* allocator initialised (first publish, once the clock is valid) */
     bool seq_ok;
     ll_outbox_t outbox;
     ll_state_t state;
@@ -69,10 +71,12 @@ typedef struct ll_session {
     int64_t in_flight_seq;
     uint32_t in_flight_since_ms;
     uint32_t retry_at_ms;
+    bool retry_pending;          /* retry_at_ms is meaningful only while a retry is scheduled */
     uint8_t resync_attempts;
 
     uint32_t heartbeat_ms;
     uint32_t last_heartbeat_ms;
+    uint32_t last_rx_ms;         /* last complete frame from the master */
     int64_t connected_at_ms;
     int64_t reconnects;
     bool was_established;

@@ -23,8 +23,12 @@ typedef struct {
     bool needs_baseline;
 } ll_seq_t;
 
-/** Loads the mark and persists next + reserve. False if that save fails. */
-bool ll_seq_init(ll_seq_t *s, ll_seq_store_t store, uint32_t reserve);
+/**
+ * Loads the mark and persists next + reserve. False if that save fails. With no stored mark, allocation
+ * starts at `floor` (at least 1): callers pass the wall clock in ms, so a node whose storage was wiped
+ * still starts above every sequence it sent before (PROTOCOL.md 8.6).
+ */
+bool ll_seq_init(ll_seq_t *s, ll_seq_store_t store, uint32_t reserve, uint64_t floor);
 
 /** Returns the next sequence, persisting a new mark first when the reserved range is used up. */
 bool ll_seq_next(ll_seq_t *s, int64_t *out);
