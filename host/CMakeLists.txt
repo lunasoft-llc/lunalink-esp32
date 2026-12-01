@@ -28,3 +28,12 @@ foreach(test_source ${TEST_SOURCES})
   target_link_libraries(${test_name} lunalink unity m)
   add_test(NAME ${test_name} COMMAND ${test_name})
 endforeach()
+
+# The demo node on a PC (POSIX sockets, file-backed stores), used by interop/run-interop.ps1.
+add_executable(demo_host
+  ${CMAKE_CURRENT_LIST_DIR}/demo_host.c
+  ${CMAKE_CURRENT_LIST_DIR}/port/ll_host_socket.c
+  ${CMAKE_CURRENT_LIST_DIR}/port/ll_host_store.c
+  ${ROOT}/main/demo_tags.c)
+target_include_directories(demo_host PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port ${ROOT}/main)
+target_link_libraries(demo_host lunalink)

@@ -145,6 +145,8 @@ static void on_delta_ack(ll_session_t *s, const ll_delta_ack_t *ack)
         s->in_flight = false;
         ll_batch_t *b = ll_outbox_peek(&s->outbox);
         s->retry_at_ms = now(s) + ll_backoff_ms(b ? b->attempts : 1);
+        logf_(s, "LunaLink: master rejected sequence %lld (expects %lld), retrying", (long long)ack->seq,
+              (long long)ack->expected);
         break;
     }
     case LL_ACT_RESYNC:
