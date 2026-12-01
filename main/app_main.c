@@ -97,6 +97,9 @@ static void lunalink_task(void *arg)
     bool clock_reported = false;
     for (;;) {
         ll_session_poll(&session, 50);
+        ll_state_t st = ll_session_state(&session);
+        /* poll only blocks while a socket is open; otherwise yield so the idle task can feed the watchdog */
+        if (st == LL_ST_DISCONNECTED || st == LL_ST_BACKOFF) vTaskDelay(pdMS_TO_TICKS(50));
         uint32_t now = clock.mono_ms(NULL);
         if ((int32_t)(now - next_publish) < 0) continue;
         next_publish = now + 1000;

@@ -6,6 +6,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include "demo_tags.h"
 #include "ll_host_port.h"
 #include "lunalink/ll_session.h"
@@ -67,6 +68,8 @@ int main(void)
     uint32_t next_publish = clock.mono_ms(NULL);
     while (!s_stop) {
         ll_session_poll(&session, 50);
+        ll_state_t st = ll_session_state(&session);
+        if (st == LL_ST_DISCONNECTED || st == LL_ST_BACKOFF) nanosleep(&(struct timespec){0, 50 * 1000000L}, NULL);
         uint32_t now = clock.mono_ms(NULL);
         if ((int32_t)(now - next_publish) >= 0) {
             next_publish = now + 1000;
