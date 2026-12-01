@@ -80,3 +80,5 @@ bool demo_restore_setpoint(double v)
     s_values[TEMPERATURE] = v;
     return true;
 }
+
+bool demo_led_on(void) { return s_values[SETPOINT] > DEMO_LED_THRESHOLD; }

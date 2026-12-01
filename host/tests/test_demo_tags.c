@@ -36,6 +36,19 @@ void test_restore_does_not_count_as_write(void)
     TEST_ASSERT_EQUAL_UINT(0, demo_write_count());
 }
 
+void test_led_off_at_or_below_30(void)
+{
+    TEST_ASSERT_FALSE(demo_led_on());          /* default 24 */
+    demo_restore_setpoint(30.0);
+    TEST_ASSERT_FALSE(demo_led_on());
+}
+
+void test_led_on_above_30(void)
+{
+    demo_restore_setpoint(30.5);
+    TEST_ASSERT_TRUE(demo_led_on());
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -43,5 +56,7 @@ int main(void)
     RUN_TEST(test_restore_moves_temperature_with_setpoint);
     RUN_TEST(test_restore_rejects_corrupt_values);
     RUN_TEST(test_restore_does_not_count_as_write);
+    RUN_TEST(test_led_off_at_or_below_30);
+    RUN_TEST(test_led_on_above_30);
     return UNITY_END();
 }

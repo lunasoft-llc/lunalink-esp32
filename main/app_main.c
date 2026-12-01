@@ -13,6 +13,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "freertos/task.h"
+#include "driver/gpio.h"
 #include "nvs_flash.h"
 #include "demo_tags.h"
 #include "ll_esp_port.h"
@@ -89,11 +90,23 @@ static void setpoint_restore(void)
     else ESP_LOGW(TAG, "Ignoring invalid setpoint in NVS");
 }
 
+static void led_init(void)
+{
+    gpio_reset_pin(CONFIG_LL_LED_GPIO);
+    gpio_set_direction(CONFIG_LL_LED_GPIO, GPIO_MODE_OUTPUT);
+}
+
+static void led_update(void)
+{
+    gpio_set_level(CONFIG_LL_LED_GPIO, demo_led_on() ? 1 : 0);
+}
+
 static uint8_t write_and_log(void *ctx, const ll_write_cmd_t *cmd)
 {
     uint8_t status = demo_write(ctx, cmd);
     if (status == LL_WRITE_SUCCEEDED) {
         setpoint_save(demo_setpoint());
+        led_update();
         ESP_LOGI(TAG, "Setpoint changed by master to %.1f C (command %.8s)", demo_setpoint(), cmd->command_id);
     } else
         ESP_LOGW(TAG, "Write rejected (command %.8s)", cmd->command_id);
@@ -107,6 +120,8 @@ static void lunalink_task(void *arg)
     ll_clock_t clock = ll_esp_clock();
     demo_init(esp_random());
     setpoint_restore();
+    led_init();
+    led_update();
 
     ll_config_t cfg = {
         .host = CONFIG_LL_MASTER_HOST,

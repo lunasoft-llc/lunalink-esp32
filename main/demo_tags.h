@@ -16,6 +16,7 @@
 #define DEMO_SETPOINT_MIN 0.0
 #define DEMO_SETPOINT_MAX 100.0
 #define DEMO_DEFAULT_SETPOINT 24.0
+#define DEMO_LED_THRESHOLD 30.0   /* the board LED lights while the setpoint is above this */
 
 void demo_init(uint32_t seed);
 
@@ -30,6 +31,9 @@ uint8_t demo_write(void *ctx, const ll_write_cmd_t *cmd);
 
 /** Applies a setpoint saved before a reboot. Rejects NaN and out-of-range values (corrupt storage). */
 bool demo_restore_setpoint(double v);
+
+/** True while the setpoint is above DEMO_LED_THRESHOLD. */
+bool demo_led_on(void);
 
 double demo_setpoint(void);
 unsigned demo_write_count(void);
