@@ -18,6 +18,7 @@ set_source_files_properties(${MPACK_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wno-er
 
 add_library(unity STATIC ${ROOT}/third_party/unity/unity.c)
 target_include_directories(unity PUBLIC ${ROOT}/third_party/unity)
+target_compile_definitions(unity PUBLIC UNITY_INCLUDE_DOUBLE)
 
 enable_testing()
 file(GLOB TEST_SOURCES ${CMAKE_CURRENT_LIST_DIR}/tests/test_*.c)
