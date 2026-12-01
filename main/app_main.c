@@ -145,7 +145,8 @@ void app_main(void)
 {
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        /* Erasing NVS also forgets the sequence mark; the master then sees a node it has to resync. */
+        /* Erasing NVS forgets the sequence mark; the session then seeds NodeSequence from the SNTP clock,
+         * which stays above anything this node sent before (PROTOCOL.md 8.6). */
         ESP_ERROR_CHECK(nvs_flash_erase());
         err = nvs_flash_init();
     }

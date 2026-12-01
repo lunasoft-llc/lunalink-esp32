@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 #include "nvs.h"
 #include "ll_esp_port.h"
@@ -37,52 +38,61 @@ ll_seq_store_t ll_esp_seq_store(void)
     return (ll_seq_store_t){seq_load, seq_save, NULL};
 }
 
-/* ---------- write command results ---------- */
+/* ---------- write command results ----------
+ * One small blob per slot ("c0".."c15") plus a rotating index ("cnext"). Recording a command or its
+ * result rewrites only its own 41-byte slot (3 NVS entries), not the whole table, to limit flash wear.
+ */
 
-static int cmd_read(cmd_slot_t *slots)
+static void slot_key(int i, char key[4]) { snprintf(key, 4, "c%d", i); }
+
+static bool slot_read(nvs_handle_t h, int i, cmd_slot_t *slot)
 {
-    memset(slots, 0, sizeof(cmd_slot_t) * CMD_SLOTS);
-    nvs_handle_t h;
-    if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return 0;
-    size_t size = sizeof(cmd_slot_t) * CMD_SLOTS;
-    esp_err_t err = nvs_get_blob(h, "cmds", slots, &size);
-    nvs_close(h);
-    if (err != ESP_OK) return 0;
-    int n = 0;
-    while (n < CMD_SLOTS && slots[n].id[0] != '\0') n++;
-    return n;
+    char key[4];
+    slot_key(i, key);
+    size_t size = sizeof *slot;
+    return nvs_get_blob(h, key, slot, &size) == ESP_OK && size == sizeof *slot;
+}
+
+static int slot_find(nvs_handle_t h, const char *id, cmd_slot_t *slot)
+{
+    for (int i = 0; i < CMD_SLOTS; i++)
+        if (slot_read(h, i, slot) && strncmp(slot->id, id, sizeof slot->id) == 0) return i;
+    return -1;
 }
 
 static bool cmd_find(void *ctx, const char *id, uint8_t *status)
 {
     (void)ctx;
-    cmd_slot_t slots[CMD_SLOTS];
-    int n = cmd_read(slots);
-    for (int i = 0; i < n; i++)
-        if (strcmp(slots[i].id, id) == 0) { *status = slots[i].status; return true; }
-    return false;
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return false;
+    cmd_slot_t slot;
+    int i = slot_find(h, id, &slot);
+    nvs_close(h);
+    if (i < 0) return false;
+    *status = slot.status;
+    return true;
 }
 
 static bool cmd_put(void *ctx, const char *id, uint8_t status)
 {
     (void)ctx;
-    cmd_slot_t slots[CMD_SLOTS];
-    int n = cmd_read(slots), found = -1;
-    for (int i = 0; i < n; i++) if (strcmp(slots[i].id, id) == 0) found = i;
-    if (found < 0) {
-        if (n == CMD_SLOTS) {
-            memmove(slots, slots + 1, sizeof(cmd_slot_t) * (CMD_SLOTS - 1));
-            memset(&slots[CMD_SLOTS - 1], 0, sizeof(cmd_slot_t));
-            n--;
-        }
-        found = n;
-        strncpy(slots[found].id, id, sizeof slots[found].id - 1);
-    }
-    slots[found].status = status;
-
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) return false;
-    bool ok = nvs_set_blob(h, "cmds", slots, sizeof slots) == ESP_OK && nvs_commit(h) == ESP_OK;
+    cmd_slot_t slot;
+    int i = slot_find(h, id, &slot);
+    bool ok = true;
+    if (i < 0) {
+        uint8_t next = 0;
+        if (nvs_get_u8(h, "cnext", &next) != ESP_OK || next >= CMD_SLOTS) next = 0;
+        i = next;
+        memset(&slot, 0, sizeof slot);
+        strncpy(slot.id, id, sizeof slot.id - 1);
+        ok = nvs_set_u8(h, "cnext", (uint8_t)((next + 1) % CMD_SLOTS)) == ESP_OK;
+    }
+    slot.status = status;
+    char key[4];
+    slot_key(i, key);
+    ok = ok && nvs_set_blob(h, key, &slot, sizeof slot) == ESP_OK && nvs_commit(h) == ESP_OK;
     nvs_close(h);
     return ok;
 }

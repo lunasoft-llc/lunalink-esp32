@@ -1,3 +1,6 @@
+#include <errno.h>
+#include <fcntl.h>
+#include <stdbool.h>
 #include <string.h>
 #include <sys/time.h>
 #include "esp_timer.h"
@@ -7,6 +10,29 @@
 
 static int s_fd = -1;
 
+#define CONNECT_TIMEOUT_S 5
+#define SEND_TIMEOUT_S 5
+
+/* Non-blocking connect bounded by timeout_s, so a powered-off master does not stall sampling for minutes. */
+static bool connect_within(int fd, const struct sockaddr *addr, socklen_t len, int timeout_s)
+{
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) return false;
+    int r = connect(fd, addr, len);
+    if (r != 0 && errno != EINPROGRESS) return false;
+    if (r != 0) {
+        fd_set w;
+        FD_ZERO(&w);
+        FD_SET(fd, &w);
+        struct timeval tv = {.tv_sec = timeout_s};
+        if (select(fd + 1, NULL, &w, NULL, &tv) <= 0) return false;
+        int err = 0;
+        socklen_t el = sizeof err;
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &el) != 0 || err != 0) return false;
+    }
+    return fcntl(fd, F_SETFL, flags) >= 0;
+}
+
 static int tcp_connect(void *ctx, const char *host, uint16_t port)
 {
     (void)ctx;
@@ -15,7 +41,7 @@ static int tcp_connect(void *ctx, const char *host, uint16_t port)
     struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM}, *res = NULL;
     if (getaddrinfo(host, service, &hints, &res) != 0 || res == NULL) return -1;
     int fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-    if (fd >= 0 && connect(fd, res->ai_addr, res->ai_addrlen) != 0) {
+    if (fd >= 0 && !connect_within(fd, res->ai_addr, res->ai_addrlen, CONNECT_TIMEOUT_S)) {
         close(fd);
         fd = -1;
     }
@@ -23,6 +49,9 @@ static int tcp_connect(void *ctx, const char *host, uint16_t port)
     if (fd < 0) return -1;
     int one = 1;
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+    /* A half-open link must not hang the single LunaLink task in send(). */
+    struct timeval snd = {.tv_sec = SEND_TIMEOUT_S};
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &snd, sizeof snd);
     s_fd = fd;
     return 0;
 }
