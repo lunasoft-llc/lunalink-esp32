@@ -1,0 +1,31 @@
+menu "LunaLink demo"
+
+    config LL_WIFI_SSID
+        string "Wi-Fi SSID"
+        default "my-wifi"
+
+    config LL_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default "my-password"
+
+    config LL_MASTER_HOST
+        string "LunaLink master host or IP address"
+        default "192.168.1.10"
+
+    config LL_MASTER_PORT
+        int "LunaLink master TCP port"
+        default 7788
+
+    config LL_AUTH_TOKEN
+        string "LunaLink auth token (must match the master)"
+        default "change-me-local-only"
+
+    config LL_NODE_ID
+        string "Node ID"
+        default "esp32-demo-node"
+
+    config LL_USE_TLS
+        bool "Use TLS 1.3 (see Task 9)"
+        default n
+
+endmenu
