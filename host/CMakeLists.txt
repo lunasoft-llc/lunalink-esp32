@@ -1,0 +1,29 @@
+cmake_minimum_required(VERSION 3.16)
+project(lunalink_host C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+add_compile_options(-Wall -Wextra -Werror)
+
+set(ROOT ${CMAKE_CURRENT_LIST_DIR}/..)
+set(CORE ${ROOT}/components/lunalink)
+
+# Portable LunaLink core, built exactly as it is on the device.
+file(GLOB CORE_SOURCES ${CORE}/src/*.c)
+file(GLOB MPACK_SOURCES ${CORE}/third_party/mpack/*.c)
+add_library(lunalink STATIC ${CORE_SOURCES} ${MPACK_SOURCES})
+target_include_directories(lunalink PUBLIC ${CORE}/include ${CORE}/third_party/mpack)
+target_compile_definitions(lunalink PUBLIC MPACK_EXTENSIONS=0 MPACK_STDIO=0)
+set_source_files_properties(${MPACK_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wno-error")
+
+add_library(unity STATIC ${ROOT}/third_party/unity/unity.c)
+target_include_directories(unity PUBLIC ${ROOT}/third_party/unity)
+
+enable_testing()
+file(GLOB TEST_SOURCES ${CMAKE_CURRENT_LIST_DIR}/tests/test_*.c)
+foreach(test_source ${TEST_SOURCES})
+  get_filename_component(test_name ${test_source} NAME_WE)
+  add_executable(${test_name} ${test_source})
+  target_link_libraries(${test_name} lunalink unity m)
+  add_test(NAME ${test_name} COMMAND ${test_name})
+endforeach()
