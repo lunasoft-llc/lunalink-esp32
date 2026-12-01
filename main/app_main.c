@@ -63,12 +63,39 @@ static void log_line(void *ctx, const char *msg)
     ESP_LOGI(TAG, "%s", msg);
 }
 
+/* The setpoint survives reboots: stored as the raw bits of the double in NVS "demo"/"setpoint". */
+static void setpoint_save(double v)
+{
+    nvs_handle_t h;
+    uint64_t bits;
+    memcpy(&bits, &v, sizeof bits);
+    if (nvs_open("demo", NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_set_u64(h, "setpoint", bits) != ESP_OK || nvs_commit(h) != ESP_OK)
+        ESP_LOGW(TAG, "could not save setpoint");
+    nvs_close(h);
+}
+
+static void setpoint_restore(void)
+{
+    nvs_handle_t h;
+    uint64_t bits;
+    double v;
+    if (nvs_open("demo", NVS_READONLY, &h) != ESP_OK) return;
+    esp_err_t err = nvs_get_u64(h, "setpoint", &bits);
+    nvs_close(h);
+    if (err != ESP_OK) return;
+    memcpy(&v, &bits, sizeof v);
+    if (demo_restore_setpoint(v)) ESP_LOGI(TAG, "Setpoint restored from NVS: %.1f C", v);
+    else ESP_LOGW(TAG, "Ignoring invalid setpoint in NVS");
+}
+
 static uint8_t write_and_log(void *ctx, const ll_write_cmd_t *cmd)
 {
     uint8_t status = demo_write(ctx, cmd);
-    if (status == LL_WRITE_SUCCEEDED)
+    if (status == LL_WRITE_SUCCEEDED) {
+        setpoint_save(demo_setpoint());
         ESP_LOGI(TAG, "Setpoint changed by master to %.1f C (command %.8s)", demo_setpoint(), cmd->command_id);
-    else
+    } else
         ESP_LOGW(TAG, "Write rejected (command %.8s)", cmd->command_id);
     return status;
 }
@@ -79,6 +106,7 @@ static void lunalink_task(void *arg)
     static ll_session_t session; /* about 17 KB, kept off the task stack */
     ll_clock_t clock = ll_esp_clock();
     demo_init(esp_random());
+    setpoint_restore();
 
     ll_config_t cfg = {
         .host = CONFIG_LL_MASTER_HOST,

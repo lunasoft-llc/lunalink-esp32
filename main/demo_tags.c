@@ -72,3 +72,11 @@ uint8_t demo_write(void *ctx, const ll_write_cmd_t *cmd)
 
 double demo_setpoint(void) { return s_values[SETPOINT]; }
 unsigned demo_write_count(void) { return s_writes; }
+
+bool demo_restore_setpoint(double v)
+{
+    if (!(v >= DEMO_SETPOINT_MIN && v <= DEMO_SETPOINT_MAX)) return false; /* also false for NaN */
+    s_values[SETPOINT] = v;
+    s_values[TEMPERATURE] = v;
+    return true;
+}

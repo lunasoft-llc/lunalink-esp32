@@ -1,6 +1,7 @@
 #ifndef DEMO_TAGS_H
 #define DEMO_TAGS_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "lunalink/ll_msg.h"
@@ -26,6 +27,9 @@ size_t demo_snapshot(void *ctx, ll_tag_value_t *out, size_t cap);
 
 /** ll_callbacks_t.write: accepts only the setpoint within range. */
 uint8_t demo_write(void *ctx, const ll_write_cmd_t *cmd);
+
+/** Applies a setpoint saved before a reboot. Rejects NaN and out-of-range values (corrupt storage). */
+bool demo_restore_setpoint(double v);
 
 double demo_setpoint(void);
 unsigned demo_write_count(void);
