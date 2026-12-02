@@ -1,0 +1,25 @@
+name: Publish component
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted upload (OIDC), no API token stored in the repository
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the manifest version
+        run: |
+          manifest=$(sed -n 's/^version: "\(.*\)"/\1/p' components/lunalink/idf_component.yml)
+          if [ "v$manifest" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match idf_component.yml version $manifest"
+            exit 1
+          fi
+      - uses: espressif/upload-components-ci-action@v2
+        with:
+          components: "lunalink:components/lunalink"
+          namespace: "siqurd"

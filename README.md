@@ -4,8 +4,8 @@ A [LunaLink](https://github.com/lunasoft-llc/lunalink) node written in C11 for E
 
 The repository holds two things:
 
-- `components/lunalink`: the node library. The protocol core in `src/` is portable C with no heap allocation; `port/esp/` adapts it to lwIP sockets, NVS and `esp_timer`.
-- `main/`: a demo firmware that publishes three simulated tags (temperature, pressure and a writable setpoint) every second. Tag IDs match the [LunaLink examples](https://github.com/lunasoft-llc/lunalink-examples), so the Windows Master example shows the board without changes.
+- `components/lunalink`: the node library, published to the [ESP Component Registry](https://components.espressif.com/components/siqurd/lunalink). The protocol core in `src/` is portable C with no heap allocation; `port/esp/` adapts it to lwIP sockets, NVS and `esp_timer`.
+- `components/lunalink/examples/demo`: a demo firmware that publishes three simulated tags (temperature, pressure and a writable setpoint) every second. Tag IDs match the [LunaLink examples](https://github.com/lunasoft-llc/lunalink-examples), so the Windows Master example shows the board without changes.
 
 ## What the node does
 
@@ -24,9 +24,10 @@ Values produced while the board is powered off are not kept; the master receives
 - An ESP32 board with 4 MB flash
 - A LunaLink master, version 1.1 or later
 
-## Build and flash
+## Build and flash the demo
 
 ```shell
+cd components/lunalink/examples/demo
 idf.py menuconfig        # LunaLink demo: Wi-Fi, master address and port, auth token, node ID, LED GPIO
 idf.py build flash monitor
 ```
@@ -49,7 +50,13 @@ The node publishes only after SNTP has set the clock, so the master never stores
 
 ## Using the library in your own firmware
 
-Copy `components/lunalink` into your project's `components/` folder, then create a session and drive it from one task:
+Add the component from the ESP Component Registry:
+
+```shell
+idf.py add-dependency "siqurd/lunalink^0.1.0"
+```
+
+Or copy `components/lunalink` into your project's `components/` folder. Then create a session and drive it from one task:
 
 ```c
 #include "ll_esp_port.h"

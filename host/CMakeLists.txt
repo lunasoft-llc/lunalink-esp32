@@ -7,6 +7,7 @@ add_compile_options(-Wall -Wextra -Werror)
 
 set(ROOT ${CMAKE_CURRENT_LIST_DIR}/..)
 set(CORE ${ROOT}/components/lunalink)
+set(DEMO ${CORE}/examples/demo/main)
 
 # Portable LunaLink core, built exactly as it is on the device.
 file(GLOB CORE_SOURCES ${CORE}/src/*.c)
@@ -27,8 +28,8 @@ foreach(test_source ${TEST_SOURCES})
   add_executable(${test_name} ${test_source})
   target_link_libraries(${test_name} lunalink unity m)
   if(test_name STREQUAL "test_demo_tags")
-    target_sources(${test_name} PRIVATE ${ROOT}/main/demo_tags.c)
-    target_include_directories(${test_name} PRIVATE ${ROOT}/main)
+    target_sources(${test_name} PRIVATE ${DEMO}/demo_tags.c)
+    target_include_directories(${test_name} PRIVATE ${DEMO})
   endif()
   add_test(NAME ${test_name} COMMAND ${test_name})
 endforeach()
@@ -38,6 +39,6 @@ add_executable(demo_host
   ${CMAKE_CURRENT_LIST_DIR}/demo_host.c
   ${CMAKE_CURRENT_LIST_DIR}/port/ll_host_socket.c
   ${CMAKE_CURRENT_LIST_DIR}/port/ll_host_store.c
-  ${ROOT}/main/demo_tags.c)
-target_include_directories(demo_host PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port ${ROOT}/main)
+  ${DEMO}/demo_tags.c)
+target_include_directories(demo_host PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port ${DEMO})
 target_link_libraries(demo_host lunalink)

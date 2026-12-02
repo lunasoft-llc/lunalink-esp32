@@ -1,0 +1,22 @@
+version: "0.1.0"
+description: "LunaLink node for ESP-IDF: reliable telemetry to a LunaLink master with durable sequences and idempotent writes"
+url: "https://github.com/lunasoft-llc/lunalink-esp32"
+repository: "https://github.com/lunasoft-llc/lunalink-esp32.git"
+documentation: "https://github.com/lunasoft-llc/lunalink/blob/main/docs/PROTOCOL.md"
+issues: "https://github.com/lunasoft-llc/lunalink-esp32/issues"
+license: "MIT"
+tags:
+  - lunalink
+  - scada
+  - iiot
+  - telemetry
+  - messagepack
+dependencies:
+  idf: ">=5.4"
+files:
+  exclude:
+    - "examples/**/build/**"
+    - "examples/**/managed_components/**"
+    - "examples/**/sdkconfig"
+    - "examples/**/sdkconfig.old"
+    - "examples/**/sdkconfig.local"
