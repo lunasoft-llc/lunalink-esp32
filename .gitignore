@@ -6,3 +6,4 @@ bin/
 obj/
 .superpowers/
 sdkconfig.local
+dependencies.lock

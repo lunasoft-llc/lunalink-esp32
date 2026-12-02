@@ -7,7 +7,7 @@ Bug reports, fixes and new platform ports are welcome. For a larger change, open
 ```shell
 powershell -File host/test.ps1            # unit tests in Docker, no hardware needed
 powershell -File interop/run-interop.ps1  # end-to-end run against a .NET LunaLink master
-idf.py build                              # firmware, ESP-IDF 5.4
+cd components/lunalink/examples/demo && idf.py build   # demo firmware, ESP-IDF 5.4
 ```
 
 Every change to the protocol core needs a host test that fails without it. All host tests must pass before a pull request is merged.
