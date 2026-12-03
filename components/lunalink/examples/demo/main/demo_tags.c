@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 #include "demo_tags.h"
 #include "lunalink/ll_guid.h"
@@ -56,6 +57,30 @@ size_t demo_snapshot(void *ctx, ll_tag_value_t *out, size_t cap)
     size_t n = cap < DEMO_TAG_COUNT ? cap : DEMO_TAG_COUNT;
     for (size_t i = 0; i < n; i++) fill(&out[i], (int)i);
     return n;
+}
+
+bool demo_tag_info(void *ctx, size_t index, ll_tag_info_t *out)
+{
+    (void)ctx;
+    static const char *const UNITS[DEMO_TAG_COUNT] = {"C", "bar", "C"};
+    static const char *const PATHS[DEMO_TAG_COUNT] = {"Demo/Boiler/Temperature", "Demo/Boiler/Pressure", "Demo/Boiler/Setpoint"};
+    static const char *const TEXT[DEMO_TAG_COUNT] = {"Boiler water temperature", "Boiler pressure", "Temperature setpoint"};
+    if (index >= DEMO_TAG_COUNT) return false;
+    memset(out, 0, sizeof *out);
+    memcpy(out->tag_id, s_ids[index], 16);
+    out->name = s_names[index];
+    out->description = TEXT[index];
+    out->unit = UNITS[index];
+    out->path = PATHS[index];
+    snprintf(out->current_value, sizeof out->current_value, "%.1f", s_values[index]);
+    out->quality = LL_Q_GOOD;
+    out->data_type = LL_DT_FLOAT64;
+    out->ts_ms = s_ts;
+    out->has_range = true;
+    out->range_low = index == PRESSURE ? 0.0 : DEMO_SETPOINT_MIN;
+    out->range_high = index == PRESSURE ? 10.0 : DEMO_SETPOINT_MAX;
+    out->writable = index == SETPOINT;
+    return true;
 }
 
 uint8_t demo_write(void *ctx, const ll_write_cmd_t *cmd)

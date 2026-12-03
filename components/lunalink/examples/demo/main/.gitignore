@@ -1,0 +1,2 @@
+# Demo certificates (never commit private keys). See README "TLS".
+certs/

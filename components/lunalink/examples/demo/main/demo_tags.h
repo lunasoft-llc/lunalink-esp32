@@ -26,6 +26,9 @@ size_t demo_sample(int64_t now_ms, ll_tag_value_t out[DEMO_TAG_COUNT]);
 /** ll_callbacks_t.snapshot: the last sampled values. */
 size_t demo_snapshot(void *ctx, ll_tag_value_t *out, size_t cap);
 
+/** ll_feature_callbacks_t.tag_info (browse-v1): the three tags with unit, range, path and writable flag. */
+bool demo_tag_info(void *ctx, size_t index, ll_tag_info_t *out);
+
 /** ll_callbacks_t.write: accepts only the setpoint within range. */
 uint8_t demo_write(void *ctx, const ll_write_cmd_t *cmd);
 
