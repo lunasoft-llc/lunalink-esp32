@@ -1,0 +1,39 @@
+name: Fuzz
+
+# Short run on every pull request, longer run every night. The harnesses are in host/fuzz (libFuzzer with
+# AddressSanitizer and UndefinedBehaviorSanitizer): frame parser, message decoders, whole session, durable outbox.
+on:
+  pull_request:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds per harness
+        default: "300"
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick the duration
+        id: duration
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then echo "seconds=900" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "seconds=${{ github.event.inputs.seconds }}" >> "$GITHUB_OUTPUT"
+          else echo "seconds=60" >> "$GITHUB_OUTPUT"; fi
+      - name: Build the fuzz image
+        run: docker build -t ll-fuzz host/fuzz
+      - name: Fuzz
+        run: |
+          mkdir -p fuzz-out
+          docker run --rm -v "$PWD:/src" -v "$PWD/fuzz-out:/tmp/ll-fuzz" ll-fuzz \
+            sh /src/host/fuzz/run-fuzz.sh "${{ steps.duration.outputs.seconds }}"
+      - name: Keep the crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-findings
+          path: fuzz-out/crashes
