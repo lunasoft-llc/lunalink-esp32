@@ -23,6 +23,11 @@ add_library(ll_vfs STATIC ${CORE}/port/vfs/ll_vfs_segio.c)
 target_include_directories(ll_vfs PUBLIC ${CORE}/port/vfs/include)
 target_link_libraries(ll_vfs PUBLIC lunalink)
 
+# Flash backed sequence and command stores of the STM32 port (plain C over callbacks, tested on a RAM flash model).
+add_library(ll_flash_store STATIC ${CORE}/port/stm32/ll_flash_store.c)
+target_include_directories(ll_flash_store PUBLIC ${CORE}/port/stm32/include)
+target_link_libraries(ll_flash_store PUBLIC lunalink)
+
 # TLS 1.3 transport over OpenSSL (the host counterpart of port/esp/ll_esp_tls.c).
 find_package(OpenSSL REQUIRED)
 find_package(Threads REQUIRED)
@@ -40,6 +45,9 @@ foreach(test_source ${TEST_SOURCES})
   get_filename_component(test_name ${test_source} NAME_WE)
   add_executable(${test_name} ${test_source})
   target_link_libraries(${test_name} lunalink ll_vfs unity m)
+  if(test_name STREQUAL "test_flash_store")
+    target_link_libraries(${test_name} ll_flash_store)
+  endif()
   if(test_name STREQUAL "test_tls")
     target_link_libraries(${test_name} ll_host_tls Threads::Threads)
   endif()
