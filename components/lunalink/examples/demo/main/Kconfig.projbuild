@@ -28,8 +28,51 @@ menu "LunaLink demo"
         int "Board LED GPIO (lit while the setpoint is above 30 C)"
         default 2
 
-    config LL_USE_TLS
-        bool "Use TLS 1.3 (see Task 9)"
+    config LL_PROTOCOL2
+        bool "Offer the protocol 2.0 features (goodbye, lz4-block, browse-v1, events-v1)"
+        default y
+        help
+            Each feature is negotiated with the master and ignored by a 1.x master. lz4-block replaces
+            no-compression, so the node then accepts compressed frames (about 2 KB more flash).
+
+    config LL_FLASH_OUTBOX
+        bool "Keep the outbox in flash (LittleFS) so values survive power loss"
         default n
+        help
+            Needs the "lunalink" LittleFS partition of partitions.csv. Batches are written to a 128 KB ring log;
+            when it is full the oldest batches are dropped and counted (PROTOCOL.md 14.3, README "Flash outbox").
+
+    config LL_USE_TLS
+        bool "Use TLS 1.3 to the master"
+        default n
+        select MBEDTLS_SSL_PROTO_TLS1_3
+        help
+            Put certs/ca.pem (and certs/client.pem and certs/client.key for mutual TLS) next to this file's
+            main/certs folder before building. See README "TLS".
+
+    config LL_TLS_CA
+        bool "Verify the master certificate against certs/ca.pem"
+        depends on LL_USE_TLS
+        default y
+
+    config LL_TLS_CLIENT_CERT
+        bool "Present a client certificate (mutual TLS, certs/client.pem and certs/client.key)"
+        depends on LL_USE_TLS
+        default n
+        help
+            The certificate CN, or a SAN URI urn:lunalink:node:<NodeId>, must equal the node ID so the master
+            can bind it to this node (PROTOCOL.md 11.1, Certificate mode).
+
+    config LL_TLS_SERVER_NAME
+        string "Name the master certificate must carry (empty: the master host)"
+        depends on LL_USE_TLS
+        default ""
+
+    config LL_TLS_PIN_SHA256
+        string "Pin: SHA-256 of the master public key (SubjectPublicKeyInfo, 64 hex digits, empty: no pin)"
+        depends on LL_USE_TLS
+        default ""
+        help
+            openssl x509 -in server.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256
 
 endmenu

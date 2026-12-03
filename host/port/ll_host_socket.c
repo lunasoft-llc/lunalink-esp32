@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <netdb.h>
 #include <netinet/in.h>
+#include <errno.h>
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <stdio.h>
@@ -51,7 +52,7 @@ static int sock_recv(void *ctx, uint8_t *buf, size_t cap, uint32_t timeout_ms)
     (void)ctx;
     struct pollfd p = {.fd = s_fd, .events = POLLIN};
     int r = poll(&p, 1, (int)timeout_ms);
-    if (r < 0) return -1;
+    if (r < 0) return errno == EINTR ? 0 : -1;   /* a signal (SIGTERM for a planned stop) is not a closed socket */
     if (r == 0) return 0;
     ssize_t n = recv(s_fd, buf, cap, 0);
     return n > 0 ? (int)n : -1;
@@ -66,7 +67,7 @@ static void sock_close(void *ctx)
 
 ll_transport_t ll_host_socket_transport(void)
 {
-    return (ll_transport_t){sock_connect, sock_send, sock_recv, sock_close, NULL};
+    return (ll_transport_t){sock_connect, sock_send, sock_recv, sock_close, NULL, NULL};
 }
 
 static int64_t clock_unix(void *ctx)

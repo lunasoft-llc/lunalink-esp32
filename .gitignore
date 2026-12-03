@@ -7,3 +7,5 @@ obj/
 .superpowers/
 sdkconfig.local
 dependencies.lock
+fuzz-out/
+sdkconfig.tls

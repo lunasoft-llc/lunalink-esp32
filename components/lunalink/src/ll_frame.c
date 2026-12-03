@@ -33,11 +33,19 @@ ll_hdr_result_t ll_header_decode(const uint8_t *hdr, uint32_t max_payload, ll_he
 {
     if (get_u32(hdr) != LL_MAGIC) return LL_HDR_BAD_MAGIC;
     out->version = hdr[4];
+    if (hdr[4] != LL_PROTOCOL_VERSION) return LL_HDR_BAD_VERSION;
     out->type = hdr[5];
     out->flags = hdr[6];
     out->seq = get_u32(hdr + 7);
     out->payload_len = get_u32(hdr + 11);
     return out->payload_len > max_payload ? LL_HDR_TOO_LARGE : LL_HDR_OK;
+}
+
+void ll_frame_clear_crc(uint8_t *frame, size_t total_len)
+{
+    if (total_len < LL_FRAME_OVERHEAD) return;
+    frame[total_len - 2] = 0;
+    frame[total_len - 1] = 0;
 }
 
 bool ll_frame_crc_ok(const uint8_t *frame, size_t total_len)

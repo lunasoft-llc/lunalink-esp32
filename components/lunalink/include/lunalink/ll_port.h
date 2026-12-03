@@ -28,6 +28,8 @@ typedef struct {
     int (*recv)(void *ctx, uint8_t *buf, size_t cap, uint32_t timeout_ms);       /* >0 bytes, 0 timeout, <0 closed */
     void (*close)(void *ctx);
     void *ctx;
+    /** Optional. True if the open connection is TLS 1.3, which allows `no-crc` (PROTOCOL.md 3.3). Checked after connect. */
+    bool (*is_secure)(void *ctx);
 } ll_transport_t;
 
 /** Wall clock (Unix milliseconds, for timestamps) and a monotonic millisecond counter (for timers). */
