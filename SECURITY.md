@@ -14,4 +14,4 @@ Never attach Wi-Fi credentials, authentication tokens or unsanitized logs.
 
 ## Scope
 
-This node does not implement TLS yet. The authentication token and all traffic travel in plain text, so run it on a trusted network only. Reports about that documented limitation are not needed.
+The node supports TLS 1.3 (ESP32 and, compile-tested only, STM32). The plaintext transport remains for trusted networks: the authentication token and all traffic then travel in clear text, and reports about that documented limitation are not needed. The STM32 port has never run on hardware, so weaknesses in it are in scope but expected. Memory-safety problems in the parsers, the decompressor and the outbox recovery are the most valuable reports; the code is fuzzed (`host/fuzz`).
