@@ -1,5 +1,9 @@
 # LunaLink for ESP32
 
+[![Component Registry](https://components.espressif.com/components/siqurd/lunalink/badge.svg)](https://components.espressif.com/components/siqurd/lunalink)
+[![CI](https://github.com/lunasoft-llc/lunalink-esp32/actions/workflows/ci.yml/badge.svg)](https://github.com/lunasoft-llc/lunalink-esp32/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](LICENSE)
+
 A [LunaLink](https://github.com/lunasoft-llc/lunalink) node written in C11 for ESP-IDF. It connects an ESP32 to a LunaLink master over Wi-Fi, publishes tag values with durable sequence numbers and answers write commands, using the same protocol as the .NET library.
 
 The repository holds two things:
