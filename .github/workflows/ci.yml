@@ -14,6 +14,46 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake libssl-dev openssl
       - run: sh host/run-tests.sh
 
+  conformance:
+    # Runs the node suite of lunalink-conformance (from the LunaLink repository) against the host build of the C node,
+    # once without and once with the protocol 2.0 features.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: lunasoft-llc/lunalink
+          path: lunalink-master
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake libssl-dev openssl
+      - name: Build the C node and the conformance tool
+        run: |
+          cmake -S host -B build-host >/dev/null
+          cmake --build build-host -j 4 --target demo_host
+          dotnet build lunalink-master/tools/LunaLink.Conformance -c Release
+      - name: Node suite
+        run: |
+          set -e
+          for features in "" "goodbye,lz4,browse,events,master-delta"; do
+            echo "== features: ${features:-none}"
+            dotnet run --project lunalink-master/tools/LunaLink.Conformance -c Release --no-build -- \
+              node --port 7799 --token ci-token --timeout 90 > conformance.log 2>&1 &
+            tool=$!
+            sleep 3
+            state=$(mktemp -d)
+            LL_HOST=127.0.0.1 LL_PORT=7799 LL_TOKEN=ci-token LL_STATE_DIR=$state LL_FEATURES=$features \
+              ./build-host/demo_host > node.log 2>&1 &
+            node=$!
+            status=0
+            wait $tool || status=$?
+            kill $node 2>/dev/null || true
+            cat conformance.log
+            if [ $status -ne 0 ]; then echo "node log:"; tail -50 node.log; exit $status; fi
+          done
+
   stm32-compile-check:
     runs-on: ubuntu-latest
     steps:
