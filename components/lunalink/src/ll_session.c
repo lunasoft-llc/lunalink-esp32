@@ -368,6 +368,10 @@ static void on_write(ll_session_t *s, const uint8_t *p, size_t n)
     bool has_id = cmd.command_id[0] != '\0';
     if (cmd.query_only) {
         if (!has_id || !s->cmds.find(s->cmds.ctx, cmd.command_id, &status)) status = LL_WRITE_UNKNOWN;
+    } else if (!has_id || cmd.expires_ms == 0) {
+        /* PROTOCOL.md 9: a write needs a CommandId, and ExpiresAtMs 0 is already expired, never "no limit" */
+        status = LL_WRITE_FAILED;
+        logf_(s, "LunaLink: write refused, %s", has_id ? "no expiry time" : "no CommandId");
     } else if (has_id && s->cmds.find(s->cmds.ctx, cmd.command_id, &status)) {
         /* already handled: report the stored result, never execute twice */
     } else if (cmd.expires_ms != 0 && wall(s) < LL_MIN_VALID_UNIX_MS) {
@@ -539,8 +543,8 @@ static void dispatch(ll_session_t *s, const ll_header_t *h, const uint8_t *p)
         plen = (size_t)out;
     }
     if (h->type == LL_MSG_ERROR) { on_error_frame(s, p, plen); return; }
-    if (s->state == LL_ST_WAIT_HELLO_ACK) {
-        if (h->type == LL_MSG_HELLO_ACK) on_hello_ack(s, p, plen);
+    if (s->state != LL_ST_ESTABLISHED) {   /* before the session is accepted only HelloAck (and Error, above) count */
+        if (s->state == LL_ST_WAIT_HELLO_ACK && h->type == LL_MSG_HELLO_ACK) on_hello_ack(s, p, plen);
         return;
     }
     switch (h->type) {

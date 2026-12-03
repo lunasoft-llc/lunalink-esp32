@@ -689,12 +689,37 @@ void test_write_with_expiry_not_executed_before_clock_valid(void) {
     TEST_ASSERT_FALSE(cmd_mem[0].used);   /* not recorded, so a retry after SNTP can run */
 }
 
-void test_write_without_expiry_runs_before_clock_valid(void) {
-    unix_now = 5000;
+/* PROTOCOL.md 9: ExpiresAtMs 0 is expired, not "no limit"; and a write needs a CommandId. */
+void test_write_with_zero_expiry_is_refused(void) {
     establish();
     master_write(1, 3, 30.0, "cmd-10", 0, false);
     poll_n(1);
-    TEST_ASSERT_EQUAL_INT(1, writes);
+    TEST_ASSERT_EQUAL_INT(0, writes);
+    TEST_ASSERT_EQUAL_UINT8(LL_WRITE_FAILED, parse_write_ack(nth(LL_MSG_TAG_WRITE_ACK, 0)).status);
+    TEST_ASSERT_FALSE(cmd_mem[0].used);
+}
+
+void test_write_without_command_id_is_refused(void) {
+    establish();
+    master_write(1, 3, 30.0, "", unix_now + 30000, false);
+    poll_n(1);
+    TEST_ASSERT_EQUAL_INT(0, writes);
+    TEST_ASSERT_EQUAL_UINT8(LL_WRITE_FAILED, parse_write_ack(nth(LL_MSG_TAG_WRITE_ACK, 0)).status);
+}
+
+/* Until HelloAck accepted the session, only HelloAck, Error and Pong count. */
+void test_frames_before_hello_ack_are_ignored(void) {
+    init_session();
+    poll_n(1);   /* connect + Hello */
+    master_write(1, 3, 30.0, "early", unix_now + 30000, false);
+    poll_n(1);
+    TEST_ASSERT_EQUAL_INT(0, writes);
+    TEST_ASSERT_EQUAL_INT(0, count_type(LL_MSG_TAG_WRITE_ACK));
+    TEST_ASSERT_EQUAL(LL_ST_WAIT_HELLO_ACK, ll_session_state(&session));
+    master_hello_ack(true, true, 5, NULL);   /* a valid HelloAck after the junk still establishes */
+    poll_n(1);
+    TEST_ASSERT_EQUAL(LL_ST_ESTABLISHED, ll_session_state(&session));
+    TEST_ASSERT_EQUAL_INT(0, writes);
 }
 
 /* Final review 7: no idempotency record means no execution. */
@@ -743,7 +768,9 @@ int main(void) {
     RUN_TEST(test_fresh_store_seeds_sequence_from_clock);
     RUN_TEST(test_sequence_not_seeded_before_clock_valid);
     RUN_TEST(test_write_with_expiry_not_executed_before_clock_valid);
-    RUN_TEST(test_write_without_expiry_runs_before_clock_valid);
+    RUN_TEST(test_write_with_zero_expiry_is_refused);
+    RUN_TEST(test_write_without_command_id_is_refused);
+    RUN_TEST(test_frames_before_hello_ack_are_ignored);
     RUN_TEST(test_write_not_executed_when_command_store_fails);
     return UNITY_END();
 }

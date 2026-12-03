@@ -14,6 +14,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -336,6 +337,45 @@ void test_unreachable_server_is_refused(void)
     TEST_ASSERT_FALSE(t.is_secure(NULL));
 }
 
+/* A server that sends a byte every 300 ms and never finishes the handshake must not hold the node. */
+static void *trickle(void *arg)
+{
+    int lfd = *(int *)arg;
+    int fd = accept(lfd, NULL, NULL);
+    if (fd < 0) return NULL;
+    for (int i = 0; i < 40; i++) {
+        if (send(fd, "", 1, MSG_NOSIGNAL) < 0) break;
+        struct timespec ts = {0, 300 * 1000000L};
+        nanosleep(&ts, NULL);
+    }
+    close(fd);
+    return NULL;
+}
+
+void test_slow_server_cannot_hold_the_handshake_past_the_deadline(void)
+{
+    int lfd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    TEST_ASSERT_EQUAL_INT(0, bind(lfd, (struct sockaddr *)&a, sizeof a));
+    TEST_ASSERT_EQUAL_INT(0, listen(lfd, 1));
+    socklen_t len = sizeof a;
+    getsockname(lfd, (struct sockaddr *)&a, &len);
+    pthread_t th;
+    TEST_ASSERT_EQUAL_INT(0, pthread_create(&th, NULL, trickle, &lfd));
+    ll_host_tls_config_t cfg = base_cfg();
+    cfg.handshake_timeout_ms = 1500;
+    ll_transport_t t = ll_host_tls_transport(&cfg);
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    int r = t.connect(NULL, "127.0.0.1", ntohs(a.sin_port));
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    long ms = (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
+    TEST_ASSERT_NOT_EQUAL(0, r);
+    TEST_ASSERT_TRUE_MESSAGE(ms >= 1200 && ms < 4000, "handshake not bounded by the deadline");
+    pthread_join(th, NULL);
+    close(lfd);
+}
+
 void test_parse_pin(void)
 {
     uint8_t out[32];
@@ -376,6 +416,7 @@ int main(void)
     RUN_TEST(test_pin_alone_without_ca_connects_and_wrong_pin_does_not);
     RUN_TEST(test_no_ca_and_no_pin_is_refused);
     RUN_TEST(test_unreachable_server_is_refused);
+    RUN_TEST(test_slow_server_cannot_hold_the_handshake_past_the_deadline);
     RUN_TEST(test_parse_pin);
     int rc = UNITY_END();
     char cmd[200];

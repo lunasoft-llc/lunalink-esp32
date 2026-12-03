@@ -20,6 +20,7 @@ typedef struct {
     const char *server_name;    /* name the server certificate must carry (the host if NULL) */
     ll_host_tls_pin_t pin_kind;
     const uint8_t *pin_sha256;  /* 32 bytes */
+    uint32_t handshake_timeout_ms;   /* total time for the TLS handshake, 15000 if 0 */
 } ll_host_tls_config_t;
 
 /** TLS 1.3 only. The config is copied; the strings and the pin must stay valid while the transport is used. */

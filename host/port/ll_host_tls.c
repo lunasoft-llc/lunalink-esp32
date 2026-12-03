@@ -11,16 +11,25 @@
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #include "ll_host_port.h"
 
-#define HANDSHAKE_TIMEOUT_MS 5000
+#define HANDSHAKE_TIMEOUT_MS 15000   /* total for the TLS handshake */
+#define IO_TIMEOUT_MS 5000
 
 static int s_fd = -1;
 static SSL_CTX *s_ctx;
 static SSL *s_ssl;
 static ll_host_tls_config_t s_cfg;
+
+static int64_t now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
 
 static int tcp_connect(const char *host, uint16_t port)
 {
@@ -107,14 +116,18 @@ static int tls_connect(void *ctx, const char *host, uint16_t port)
     SSL_set_tlsext_host_name(s_ssl, name);
     if (c->ca_file && SSL_set1_host(s_ssl, name) != 1) goto fail;
 
+    /* One deadline for the whole handshake: a server that trickles bytes must not hold the node task. */
+    int64_t deadline = now_ms() + (c->handshake_timeout_ms ? c->handshake_timeout_ms : HANDSHAKE_TIMEOUT_MS);
     struct pollfd p = {.fd = s_fd};
     for (;;) {
         int r = SSL_connect(s_ssl);
         if (r == 1) break;
         int e = SSL_get_error(s_ssl, r);
         if (e != SSL_ERROR_WANT_READ && e != SSL_ERROR_WANT_WRITE) goto fail;
+        int64_t left = deadline - now_ms();
+        if (left <= 0) goto fail;
         p.events = e == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT;
-        if (poll(&p, 1, HANDSHAKE_TIMEOUT_MS) <= 0) goto fail;
+        if (poll(&p, 1, (int)left) <= 0) goto fail;
     }
     if (pinned) {
         uint8_t digest[32];
@@ -140,7 +153,7 @@ static int tls_send(void *ctx, const uint8_t *buf, size_t len)
         int e = SSL_get_error(s_ssl, n);
         if (e != SSL_ERROR_WANT_READ && e != SSL_ERROR_WANT_WRITE) return -1;
         struct pollfd p = {.fd = s_fd, .events = e == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT};
-        if (poll(&p, 1, HANDSHAKE_TIMEOUT_MS) <= 0) return -1;
+        if (poll(&p, 1, IO_TIMEOUT_MS) <= 0) return -1;
     }
     return 0;
 }

@@ -54,6 +54,9 @@ new feature is negotiated with a capability token and a node that offers none be
 
 ### Fixed
 
+- A `TagWriteCmd` with `ExpiresAtMs` 0 or an empty CommandId is refused with status Failed (0 means expired, PROTOCOL.md 9).
+- Until `HelloAck` has accepted the session, every frame except `HelloAck` and `Error` is ignored.
+- The host TLS handshake has one total deadline (15 s, `handshake_timeout_ms`), so a server that trickles bytes cannot hold the node task. The ESP esp-tls path was already bounded (`timeout_ms` covers the whole handshake).
 - Host sockets treat `EINTR` as a timeout, so a signal no longer drops the connection before a `Goodbye` is sent.
 
 ## 0.1.0
