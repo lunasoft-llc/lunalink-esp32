@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <netdb.h>
 #include <netinet/in.h>
+#include <errno.h>
 #include <netinet/tcp.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
@@ -151,7 +152,7 @@ static int tls_recv(void *ctx, uint8_t *buf, size_t cap, uint32_t timeout_ms)
     if (SSL_pending(s_ssl) <= 0) {
         struct pollfd p = {.fd = s_fd, .events = POLLIN};
         int r = poll(&p, 1, (int)timeout_ms);
-        if (r < 0) return -1;
+        if (r < 0) return errno == EINTR ? 0 : -1;   /* a signal is not a closed socket */
         if (r == 0) return 0;
     }
     int n = SSL_read(s_ssl, buf, (int)cap);

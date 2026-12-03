@@ -58,7 +58,7 @@ static uint32_t parse_features(const char *list)
 static void on_remote(void *ctx, const ll_remote_value_t *v)
 {
     (void)ctx;
-    printf("remote value tag=%.8s\n", v->tag_id);
+    printf("remote value tag=%02x%02x%02x%02x\n", v->tag_id[0], v->tag_id[1], v->tag_id[2], v->tag_id[3]);
     fflush(stdout);
 }
 
