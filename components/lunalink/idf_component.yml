@@ -1,4 +1,4 @@
-version: "0.2.0"
+version: "0.2.1"
 description: "LunaLink node for ESP-IDF: reliable telemetry to a LunaLink master with TLS 1.3, durable sequences, a flash outbox and idempotent writes"
 url: "https://github.com/lunasoft-llc/lunalink-esp32"
 repository: "https://github.com/lunasoft-llc/lunalink-esp32.git"

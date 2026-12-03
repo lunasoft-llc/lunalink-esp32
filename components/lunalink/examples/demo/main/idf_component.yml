@@ -1,5 +1,5 @@
 dependencies:
-  siqurd/lunalink:
+  lunasoft/lunalink:
     version: "*"
     # Builds against the component in this repository; ignored when the example comes from the registry.
     override_path: "../../../"

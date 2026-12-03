@@ -15,13 +15,13 @@ Requires ESP-IDF 5.4 or later and a LunaLink master, version 1.1 or later.
 ## Installation
 
 ```shell
-idf.py add-dependency "siqurd/lunalink^0.2.0"
+idf.py add-dependency "lunasoft/lunalink^0.2.1"
 ```
 
 To start from the demo firmware instead:
 
 ```shell
-idf.py create-project-from-example "siqurd/lunalink^0.2.0:demo"
+idf.py create-project-from-example "lunasoft/lunalink^0.2.1:demo"
 ```
 
 ## Usage

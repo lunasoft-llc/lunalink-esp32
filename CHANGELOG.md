@@ -3,6 +3,14 @@
 All notable changes to LunaLink for ESP32. The protocol itself is versioned separately, see the
 [specification](https://github.com/lunasoft-llc/lunalink/blob/main/docs/PROTOCOL.md) (this release implements revision 2.0).
 
+## 0.2.1
+
+### Changed
+
+- The component moved to the `lunasoft` namespace of the ESP Component Registry. Install it with
+  `idf.py add-dependency "lunasoft/lunalink^0.2.1"`. The code is the same as 0.2.0; `siqurd/lunalink` receives no
+  further releases.
+
 ## 0.2.0
 
 Protocol revision 2.0 on the node, TLS, a durable outbox, an STM32 port and fuzzing. A 1.x master keeps working: every

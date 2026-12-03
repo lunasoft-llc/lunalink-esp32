@@ -1,6 +1,6 @@
 # LunaLink for ESP32
 
-[![Component Registry](https://components.espressif.com/components/siqurd/lunalink/badge.svg)](https://components.espressif.com/components/siqurd/lunalink)
+[![Component Registry](https://components.espressif.com/components/lunasoft/lunalink/badge.svg)](https://components.espressif.com/components/lunasoft/lunalink)
 [![CI](https://github.com/lunasoft-llc/lunalink-esp32/actions/workflows/ci.yml/badge.svg)](https://github.com/lunasoft-llc/lunalink-esp32/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](LICENSE)
 
@@ -8,7 +8,7 @@ A [LunaLink](https://github.com/lunasoft-llc/lunalink) node written in C11 for E
 
 The repository holds two things:
 
-- `components/lunalink`: the node library, published to the [ESP Component Registry](https://components.espressif.com/components/siqurd/lunalink). The protocol core in `src/` is portable C with no heap allocation; `port/esp/` adapts it to lwIP sockets, TLS 1.3, NVS, LittleFS and `esp_timer`, and `port/stm32/` to lwIP, mbedTLS and the STM32 HAL (compile-tested only).
+- `components/lunalink`: the node library, published to the [ESP Component Registry](https://components.espressif.com/components/lunasoft/lunalink). The protocol core in `src/` is portable C with no heap allocation; `port/esp/` adapts it to lwIP sockets, TLS 1.3, NVS, LittleFS and `esp_timer`, and `port/stm32/` to lwIP, mbedTLS and the STM32 HAL (compile-tested only).
 - `components/lunalink/examples/demo`: a demo firmware that publishes three simulated tags (temperature, pressure and a writable setpoint) every second, with Kconfig options for the protocol 2.0 features, TLS 1.3 and the flash outbox. Tag IDs match the [LunaLink examples](https://github.com/lunasoft-llc/lunalink-examples), so the Windows Master example shows the board without changes.
 
 ## What the node does
@@ -147,7 +147,7 @@ The node publishes only after SNTP has set the clock, so the master never stores
 Add the component from the ESP Component Registry:
 
 ```shell
-idf.py add-dependency "siqurd/lunalink^0.2.0"
+idf.py add-dependency "lunasoft/lunalink^0.2.1"
 ```
 
 Or copy `components/lunalink` into your project's `components/` folder. Then create a session and drive it from one task:
