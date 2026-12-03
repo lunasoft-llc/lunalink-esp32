@@ -66,7 +66,7 @@ static void sock_close(void *ctx)
 
 ll_transport_t ll_host_socket_transport(void)
 {
-    return (ll_transport_t){sock_connect, sock_send, sock_recv, sock_close, NULL};
+    return (ll_transport_t){sock_connect, sock_send, sock_recv, sock_close, NULL, NULL};
 }
 
 static int64_t clock_unix(void *ctx)

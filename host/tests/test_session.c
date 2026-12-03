@@ -19,6 +19,7 @@ static int64_t unix_now;
 static char last_log[256];
 static int writes;
 static uint8_t write_result;
+static bool net_secure;
 
 typedef struct { bool has; uint64_t hwm; } seq_mem_t;
 static seq_mem_t seq_mem;
@@ -61,6 +62,7 @@ static int f_recv(void *c, uint8_t *b, size_t cap, uint32_t timeout) {
     return net.remote_closed ? -1 : 0;
 }
 static void f_close(void *c) { (void)c; net.closes++; }
+static bool f_secure(void *c) { (void)c; return net_secure; }
 static int64_t f_unix(void *c) { (void)c; return unix_now; }
 static uint32_t f_mono(void *c) { (void)c; return mono; }
 
@@ -110,7 +112,7 @@ static const ll_config_t CFG = {.host = "master", .port = 7788, .node_id = "esp3
 
 static void init_session(void) {
     ll_session_init(&session, &CFG,
-        (ll_transport_t){f_connect, f_send, f_recv, f_close, NULL},
+        (ll_transport_t){f_connect, f_send, f_recv, f_close, NULL, f_secure},
         (ll_clock_t){f_unix, f_mono, NULL},
         (ll_seq_store_t){seq_load, seq_save, NULL},
         (ll_cmd_store_t){cmd_find, cmd_put, NULL},
@@ -126,6 +128,7 @@ void setUp(void) {
     unix_now = 1767225600000LL;
     writes = 0;
     write_result = LL_WRITE_SUCCEEDED;
+    net_secure = false;
     master_seq = 0;
     cmd_put_fails = false;
 }

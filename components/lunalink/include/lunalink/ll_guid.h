@@ -15,6 +15,9 @@ extern "C" {
  */
 bool ll_guid_parse(const char *text, uint8_t out[16]);
 
+/** Inverse of ll_guid_parse: writes the 36 character lowercase text form plus the terminator (37 bytes). */
+void ll_guid_format(const uint8_t wire[16], char out[37]);
+
 #ifdef __cplusplus
 }
 #endif

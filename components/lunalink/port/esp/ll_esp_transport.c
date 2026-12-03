@@ -91,7 +91,7 @@ static void tcp_close(void *ctx)
 
 ll_transport_t ll_esp_transport(void)
 {
-    return (ll_transport_t){tcp_connect, tcp_send, tcp_recv, tcp_close, NULL};
+    return (ll_transport_t){tcp_connect, tcp_send, tcp_recv, tcp_close, NULL, NULL};
 }
 
 static int64_t clock_unix(void *ctx)
