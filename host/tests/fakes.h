@@ -233,16 +233,16 @@ static int sent_frames(sent_t *out, int max) {
 }
 
 static int count_type(uint8_t type) {
-    sent_t f[64];
-    int n = sent_frames(f, 64), c = 0;
+    sent_t f[512];
+    int n = sent_frames(f, 512), c = 0;
     for (int i = 0; i < n; i++) if (f[i].type == type) c++;
     return c;
 }
 
 /* The idx-th frame of a type (0-based), or fails the test. */
 static sent_t nth(uint8_t type, int idx) {
-    sent_t f[64];
-    int n = sent_frames(f, 64);
+    sent_t f[512];
+    int n = sent_frames(f, 512);
     for (int i = 0; i < n; i++) if (f[i].type == type && idx-- == 0) return f[i];
     TEST_FAIL_MESSAGE("frame not sent");
     return f[0];

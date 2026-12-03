@@ -18,6 +18,11 @@ target_include_directories(lunalink PUBLIC ${CORE}/include ${CORE}/third_party/m
 target_compile_definitions(lunalink PUBLIC MPACK_EXTENSIONS=0 MPACK_STDIO=0)
 set_source_files_properties(${MPACK_SOURCES} ${LZ4_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wno-error")
 
+# Segment files for the durable outbox (also used on ESP-IDF over LittleFS).
+add_library(ll_vfs STATIC ${CORE}/port/vfs/ll_vfs_segio.c)
+target_include_directories(ll_vfs PUBLIC ${CORE}/port/vfs/include)
+target_link_libraries(ll_vfs PUBLIC lunalink)
+
 add_library(unity STATIC ${ROOT}/third_party/unity/unity.c)
 target_include_directories(unity PUBLIC ${ROOT}/third_party/unity)
 target_compile_definitions(unity PUBLIC UNITY_INCLUDE_DOUBLE)
@@ -27,7 +32,7 @@ file(GLOB TEST_SOURCES ${CMAKE_CURRENT_LIST_DIR}/tests/test_*.c)
 foreach(test_source ${TEST_SOURCES})
   get_filename_component(test_name ${test_source} NAME_WE)
   add_executable(${test_name} ${test_source})
-  target_link_libraries(${test_name} lunalink unity m)
+  target_link_libraries(${test_name} lunalink ll_vfs unity m)
   if(test_name STREQUAL "test_demo_tags")
     target_sources(${test_name} PRIVATE ${DEMO}/demo_tags.c)
     target_include_directories(${test_name} PRIVATE ${DEMO})

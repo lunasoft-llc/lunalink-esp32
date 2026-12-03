@@ -197,8 +197,12 @@ static bool enqueue_batch(ll_session_t *s, const ll_tag_value_t *items, size_t n
             logf_(s, "LunaLink: durable outbox write failed, batch %lld refused", (long long)b.seq);
             return false;
         }
+        /* One path for every batch: the store hands it back in order, so the RAM ring and the store's read
+         * position never disagree about what has been queued. */
         s->latest_seq = b.seq;
-        if (s->backlog || s->outbox.count >= LL_OUTBOX_CAPACITY) { s->backlog = true; return true; }
+        s->backlog = true;
+        refill(s);
+        return true;
     }
     ll_outbox_push(&s->outbox, &b);
     return true;
